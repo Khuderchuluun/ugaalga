@@ -368,6 +368,10 @@ body.worker .rec{cursor:default}
       <div><label for="fDate">Огноо</label><input id="fDate" type="date"></div>
       <div><label for="fPlate">Дугаараар хайх</label><input id="fPlate" autocomplete="off" placeholder="1234"></div>
     </div>
+    <div class="row" style="margin-top:var(--s2)">
+      <div><label for="fWrk">Ажилтан</label><select id="fWrk"><option value="">Бүгд</option></select></div>
+      <div><label for="fType">Угаалга</label><select id="fType"><option value="">Бүгд</option></select></div>
+    </div>
     <div class="hint" id="listSum"></div>
   </div>
   <div class="card" id="listBox"></div>
@@ -1357,11 +1361,27 @@ function startEdit(id){
 }
 
 /* ---------- list ---------- */
+/* Жагсаалтын шүүлтүүр: ажилтан, угаалгын төрөл (сонголтуудыг одоогийн тохиргооноос) */
+function listTypes(){
+  var o=db.cols.filter(function(k){return k.k!=='x';}).map(function(k){return k.name;});
+  return o.length?o:svcGroups();
+}
+function firstWord(t){ return String(t||'').toLowerCase().split(/[\s·+]+/)[0]; }
+function recOfType(r,t){ return r.group===t||firstWord(r.service)===firstWord(t); }
+function fillSel(id,list){
+  var el=$(id), v=el.value;
+  el.innerHTML='<option value="">Бүгд</option>'+list.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join('');
+  el.value=list.indexOf(v)>=0?v:'';
+}
 function drawList(){
-  var d=$('fDate').value, q=plateKey($('fPlate').value);
+  fillSel('fWrk',db.workers); fillSel('fType',listTypes());
+  var d=$('fDate').value, q=plateKey($('fPlate').value), fw=$('fWrk').value, ft=$('fType').value;
   var rows=live().filter(function(r){
-    if(q) return plateKey(r.plate).indexOf(q)>=0;
-    return !d||r.date===d;
+    if(q){ if(plateKey(r.plate).indexOf(q)<0) return false; }
+    else if(d&&r.date!==d) return false;
+    if(fw&&wList(r).indexOf(fw)<0) return false;
+    if(ft&&!recOfType(r,ft)) return false;
+    return true;
   }).sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time);});
   var tot=rows.reduce(function(s,r){return s+(+r.price||0);},0);
   $('listSum').textContent=rows.length+' машин · нийт '+money(tot)+(q?' (бүх өдрөөс хайсан)':'');
@@ -1369,12 +1389,14 @@ function drawList(){
   $('listBox').innerHTML=shown.length?shown.map(function(r){
     return '<div class="rec" data-id="'+esc(r.id)+'"><div><div class="p">'+esc(r.plate)+(r.free?'<span class="tag">ҮНЭГҮЙ</span>':'')+(r.own?'<span class="tag own">ӨӨРИЙН</span>':'')+'</div>'+
       '<div class="s">'+esc(r.service)+(r.extras&&r.extras.length?' + '+r.extras.map(function(x){return esc(x.n);}).join(', '):'')+(wList(r).length?' · '+esc(wList(r).join(' + ')):'')+(r.note?' · '+esc(r.note):'')+(r.dev?' · '+esc(r.dev):'')+'</div></div>'+
-      '<div class="amt">'+money(r.price)+'<small>'+(q?esc(r.date)+' ':'')+esc(r.time)+' · '+esc(payLabel(r))+'</small></div></div>';
+      '<div class="amt">'+money(r.price)+'<small>'+((q||!d)?esc(r.date)+' ':'')+esc(r.time)+' · '+esc(payLabel(r))+'</small></div></div>';
   }).join('')+(rows.length>shown.length?'<div class="empty">Эхний 300-г харууллаа</div>':'')
   :'<div class="empty">Бүртгэл алга</div>';
 }
 $('fDate').addEventListener('change',drawList);
 $('fPlate').addEventListener('input',drawList);
+$('fWrk').addEventListener('change',drawList);
+$('fType').addEventListener('change',drawList);
 $('listBox').addEventListener('click',function(e){
   var r=e.target.closest('.rec'); if(r) startEdit(r.getAttribute('data-id'));
 });
@@ -2514,7 +2536,7 @@ resetForm(); exReset(); refreshAll(); applyRole(); checkJoinHash();
 </script>
 <script>
 (function(){
-  var APP_VER='2026-11-22k';
+  var APP_VER='2026-12-20a';
   var vd=document.createElement('div'); vd.className='hint'; vd.style.cssText='text-align:center;margin:4px 0 12px';
   vd.textContent='Аппын хувилбар: '+APP_VER;
   document.getElementById('p-set').appendChild(vd);
